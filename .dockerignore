@@ -1,0 +1,16 @@
+.git
+.github
+data/
+tests/
+notebooks/
+nginx/
+scripts/
+finetune/
+deploy/
+models/*.gguf
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+README.md
+docker-compose.yml

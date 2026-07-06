@@ -1,0 +1,48 @@
+# nlp-task-api: дообученный LLM-ассистент поддержки
+
+Сервис на FastAPI, который обслуживает дообученную языковую модель через чат и REST. Модель `Qwen2.5-0.5B-Instruct` дообучена методом LoRA/QLoRA под ответы первой линии поддержки телеком-оператора, квантована в GGUF (Q4_K_M) и запускается на CPU через llama.cpp.
+
+- **Живое демо (чат):** https://185-46-10-166.nip.io/
+- **REST-эндпоинт:** POST https://185-46-10-166.nip.io/generate
+- **Swagger UI:** https://185-46-10-166.nip.io/docs
+
+## Что внутри
+
+- `notebooks/finetune_qlora.ipynb` — дообучение QLoRA на T4 в Colab: 4-битная база, LoRA-адаптер, SFT, слияние адаптера
+- `app/main.py` — FastAPI: чат на `/`, `/generate` (LLM) и `/predict` (табличный классификатор вина), модель грузится один раз (лениво) и переиспользуется
+- `models/model-q4.gguf` — квантованная модель; в git не хранится, на прод монтируется томом с хоста
+- `data/prepare.py` — очистка и train/val-разбиение датасета поддержки
+- `Dockerfile` + `.github/workflows/` — CI (тесты) и автодеплой на VPS через GHCR + SSH
+
+## Архитектура
+
+```mermaid
+flowchart LR
+    Browser[Человек в браузере] -->|GET /| Chat[Gradio chat]
+    Client[Программный клиент] -->|POST /generate| REST[FastAPI REST]
+    Chat -->|create_chat_completion| LLM
+    REST -->|create_chat_completion| LLM
+    LLM[llama.cpp<br/>model-q4.gguf]
+```
+
+## Как запустить локально
+
+```bash
+conda create -n task-api python=3.11 -y
+conda activate task-api
+pip install -r requirements.txt
+
+python scripts/train_wine.py          # табличная модель-заглушка
+# положите model-q4.gguf в models/ (или соберите по гайду недели)
+uvicorn app.main:app
+```
+
+Откройте http://127.0.0.1:8000/ для чата, /docs для Swagger.
+
+## Оговорка про латентность
+
+Инференс идёт на CPU через llama.cpp, поэтому ответ приходит за секунды, а не миллисекунды. Это осознанный выбор под дешёвый хостинг без GPU. Под нагрузкой в проде модель обслуживал бы GPU-движок (vLLM / TGI) с KV-cache и continuous batching.
+
+## Стек
+
+Python 3.11 · LoRA/QLoRA (PEFT + TRL) · GGUF / llama.cpp · llama-cpp-python · FastAPI · Pydantic v2 · Gradio · Docker · GitHub Actions · GHCR · nginx · Let's Encrypt

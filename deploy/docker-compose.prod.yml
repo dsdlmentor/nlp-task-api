@@ -1,0 +1,19 @@
+# Прод-compose на VPS: /opt/nlp-task-api/docker-compose.yml
+# Образ тянется из GHCR, модель монтируется с хоста (в git её нет).
+services:
+  task-api:
+    image: ghcr.io/dsdlmentor/nlp-task-api:latest
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - /opt/nlp-task-api/models/model-q4.gguf:/app/models/model-q4.gguf:ro
+    environment:
+      - GGUF_PATH=models/model-q4.gguf
+      - LLM_THREADS=2
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s

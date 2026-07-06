@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.env
+.venv/
+venv/
+
+# большие/производные артефакты — не в git
+models/*.gguf
+models/*.pkl
+data/*.jsonl
+data/chunks/
+finetune/merged/
+finetune/sft_out/
+finetune/loss_history.json
+finetune/eval_*.md
+finetune/eval_*.json
+
+.DS_Store
