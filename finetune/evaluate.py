@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+import re
 import textwrap
 from pathlib import Path
 
@@ -35,6 +36,26 @@ SYSTEM_PROMPT = (
     "Отвечай коротко, вежливо и по делу, на русском языке."
 )
 device = "mps" if torch.backends.mps.is_available() else "cpu"
+
+
+class RuTokenizer:
+    """rouge_score по умолчанию режет всё не-ASCII ([^a-z0-9]) и убивает кириллицу.
+
+    Этот токенайзер сохраняет слова на любом языке (\\w+ с Unicode), поэтому
+    ROUGE-L считается по русским словам, а не по обрывкам латиницы/цифр.
+    """
+
+    def tokenize(self, text: str):
+        return re.findall(r"\w+", text.lower(), flags=re.UNICODE)
+
+
+def perplexity(model, tokenizer, ex) -> float:
+    """Перплексия модели на полном чат-примере — санитарный сигнал качества."""
+    text = tokenizer.apply_chat_template(ex["messages"], tokenize=False)
+    ids = tokenizer(text, return_tensors="pt").to(model.device)
+    with torch.no_grad():
+        out = model(**ids, labels=ids["input_ids"])
+    return float(torch.exp(out.loss).item())
 
 
 def answer(model, tokenizer, user_msg: str) -> str:
@@ -64,8 +85,8 @@ def main() -> None:
     base, base_tok = load(BASE_NAME)
     ft, ft_tok = load(str(MERGED))
 
-    scorer = rouge_scorer.RougeScorer(["rougeL"], use_stemmer=False)
-    rows, base_r, ft_r = [], [], []
+    scorer = rouge_scorer.RougeScorer(["rougeL"], tokenizer=RuTokenizer())
+    rows, base_r, ft_r, base_p, ft_p = [], [], [], [], []
     for i, ex in enumerate(val):
         user = next(m["content"] for m in ex["messages"] if m["role"] == "user")
         ref = next(m["content"] for m in ex["messages"] if m["role"] == "assistant")
@@ -73,21 +94,26 @@ def main() -> None:
         f = answer(ft, ft_tok, user)
         base_r.append(scorer.score(ref, b)["rougeL"].fmeasure)
         ft_r.append(scorer.score(ref, f)["rougeL"].fmeasure)
+        base_p.append(perplexity(base, base_tok, ex))
+        ft_p.append(perplexity(ft, ft_tok, ex))
         rows.append({"user": user, "ref": ref, "base": b, "ft": f})
-        print(f"[{i + 1}/{len(val)}] base={base_r[-1]:.3f} ft={ft_r[-1]:.3f}")
+        print(f"[{i + 1}/{len(val)}] rougeL base={base_r[-1]:.3f} ft={ft_r[-1]:.3f}")
 
     base_avg = sum(base_r) / len(base_r)
     ft_avg = sum(ft_r) / len(ft_r)
+    base_ppl = sum(base_p) / len(base_p)
+    ft_ppl = sum(ft_p) / len(ft_p)
     print(f"\nROUGE-L base={base_avg:.3f}  finetuned={ft_avg:.3f}")
+    print(f"Perplexity base={base_ppl:.2f}  finetuned={ft_ppl:.2f}")
 
     # таблица + пары ответов в md
     report = [
         "# Оценка: база vs дообученная\n",
         f"Отложенная выборка val.jsonl, {len(val)} примеров, greedy-декодирование.\n",
-        "| Модель | ROUGE-L на val |",
-        "|---|---|",
-        f"| Базовая Qwen2.5-0.5B | {base_avg:.3f} |",
-        f"| Дообученная | {ft_avg:.3f} |\n",
+        "| Модель | ROUGE-L на val | Перплексия на val |",
+        "|---|---|---|",
+        f"| Базовая Qwen2.5-0.5B | {base_avg:.3f} | {base_ppl:.2f} |",
+        f"| Дообученная | {ft_avg:.3f} | {ft_ppl:.2f} |\n",
         "## Пары ответов бок о бок\n",
     ]
     for ex in rows[:6]:
@@ -99,7 +125,9 @@ def main() -> None:
         ]
     (HERE / "eval_report.md").write_text("\n".join(report), encoding="utf-8")
     (HERE / "eval_scores.json").write_text(json.dumps(
-        {"base_rougeL": base_avg, "ft_rougeL": ft_avg, "n": len(val)}, ensure_ascii=False, indent=2))
+        {"base_rougeL": base_avg, "ft_rougeL": ft_avg,
+         "base_perplexity": base_ppl, "ft_perplexity": ft_ppl, "n": len(val)},
+        ensure_ascii=False, indent=2))
 
     _plot_loss()
     _plot_side_by_side(rows, base_avg, ft_avg)
