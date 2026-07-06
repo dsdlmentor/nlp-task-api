@@ -1,14 +1,11 @@
 # Прод-compose на VPS: /opt/nlp-task-api/docker-compose.yml
-# Образ тянется из GHCR, модель монтируется с хоста (в git её нет).
+# Образ тянется из GHCR, GGUF уже внутри образа (скачан из S3 на сборке).
 services:
   task-api:
     image: ghcr.io/dsdlmentor/nlp-task-api:latest
     ports:
       - "127.0.0.1:8000:8000"
-    volumes:
-      - /opt/nlp-task-api/models/model-q4.gguf:/app/models/model-q4.gguf:ro
     environment:
-      - GGUF_PATH=models/model-q4.gguf
       - LLM_THREADS=2
     restart: unless-stopped
     healthcheck:

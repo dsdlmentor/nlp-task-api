@@ -4,11 +4,7 @@ services:
     image: ghcr.io/dsdlmentor/nlp-task-api:latest
     ports:
       - "8000:8000"
-    volumes:
-      # квантованная модель не в образе — монтируем с хоста (см. README)
-      - ./models/model-q4.gguf:/app/models/model-q4.gguf:ro
     environment:
-      - GGUF_PATH=models/model-q4.gguf
       - LLM_THREADS=2
     restart: unless-stopped
     healthcheck:

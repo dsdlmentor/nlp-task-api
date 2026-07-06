@@ -10,9 +10,9 @@
 
 - `notebooks/finetune_qlora.ipynb` — дообучение QLoRA на T4 в Colab: 4-битная база, LoRA-адаптер, SFT, слияние адаптера
 - `app/main.py` — FastAPI: чат на `/`, `/generate` (LLM) и `/predict` (табличный классификатор вина), модель грузится один раз (лениво) и переиспользуется
-- `models/model-q4.gguf` — квантованная модель; в git не хранится, на прод монтируется томом с хоста
+- `models/model-q4.gguf` — квантованная модель; в git не хранится, лежит в приватном S3-бакете (reg.ru Cloud). Deploy-workflow скачивает её из S3 (ключи в GitHub secrets) и запекает в образ
 - `data/prepare.py` — очистка и train/val-разбиение датасета поддержки
-- `Dockerfile` + `.github/workflows/` — CI (тесты) и автодеплой на VPS через GHCR + SSH
+- `Dockerfile` + `.github/workflows/` — CI (тесты) и автодеплой на VPS через GHCR + SSH; модель — из S3
 
 ## Архитектура
 
@@ -33,7 +33,9 @@ conda activate task-api
 pip install -r requirements.txt
 
 python scripts/train_wine.py          # табличная модель-заглушка
-# положите model-q4.gguf в models/ (или соберите по гайду недели)
+# скачайте GGUF из S3 (нужны ключи), либо соберите по гайду недели:
+# aws s3 cp s3://models-example/nlp-task-api/model-q4.gguf models/ \
+#   --endpoint-url https://s3.regru.cloud
 uvicorn app.main:app
 ```
 
@@ -49,4 +51,4 @@ uvicorn app.main:app
 
 ## Стек
 
-Python 3.11 · LoRA/QLoRA (PEFT + TRL) · GGUF / llama.cpp · llama-cpp-python · FastAPI · Pydantic v2 · Gradio · Docker · GitHub Actions · GHCR · nginx · Let's Encrypt
+Python 3.11 · LoRA/QLoRA (PEFT + TRL) · GGUF / llama.cpp · llama-cpp-python · FastAPI · Pydantic v2 · Gradio · S3 (reg.ru Cloud) · Docker · GitHub Actions · GHCR · nginx · Let's Encrypt

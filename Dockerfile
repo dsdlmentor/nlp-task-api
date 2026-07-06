@@ -10,8 +10,9 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app/ ./app/
-# табличная модель маленькая — кладём в образ; GGUF монтируется томом на проде
+# обе модели кладём в образ: табличную из репо, GGUF — скачанный из S3 на шаге сборки
 COPY models/wine_model.pkl ./models/wine_model.pkl
+COPY models/model-q4.gguf ./models/model-q4.gguf
 
 EXPOSE 8000
 
