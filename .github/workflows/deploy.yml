@@ -19,7 +19,7 @@ jobs:
 
       - name: Build wine model into build context
         run: |
-          pip install "scikit-learn==1.6.1" "joblib==1.4.2"
+          pip install "scikit-learn==1.6.1" "pandas==2.2.3" "numpy==2.0.2" "joblib==1.4.2"
           python scripts/train_wine.py
 
       - name: Log in to GHCR
